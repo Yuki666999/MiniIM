@@ -1,12 +1,30 @@
 #include <iostream>
 #include <cstdio>
 #include <cerrno>
+#include <string>
+#include <unordered_map>
 #include <sys/socket.h>
+#include <sys/epoll.h>
 #include <netinet/in.h>
 #include <unistd.h>
 
+constexpr int PORT = 8091;
+constexpr int MAX_EVENTS = 1024;
+constexpr size_t MAX_PENDING = 65536;
+
+// 保存每个客户端的连接状态
+struct Connection {
+    std::string write_buffer;
+    bool read_closed = false;
+};
+
 int main() {
-    int server_fd = socket(AF_INET, SOCK_STREAM, 0);
+    // 1. 创建非阻塞监听套接字
+    int server_fd = socket(
+        AF_INET,
+        SOCK_STREAM | SOCK_NONBLOCK,
+        0
+    );
 
     if (server_fd == -1) {
         perror("socket");
@@ -14,9 +32,8 @@ int main() {
     }
 
     int opt = 1;
-
-    if (setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR,
-                   &opt, sizeof(opt)) == -1) {
+    if (setsockopt(server_fd, SOL_SOCKET,
+                   SO_REUSEADDR, &opt, sizeof(opt)) == -1) {
         perror("setsockopt");
         close(server_fd);
         return 1;
@@ -25,7 +42,7 @@ int main() {
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    addr.sin_port = htons(8091);
+    addr.sin_port = htons(PORT);
 
     if (bind(server_fd, (sockaddr*)&addr,
              sizeof(addr)) == -1) {
@@ -40,68 +57,195 @@ int main() {
         return 1;
     }
 
-    std::cout << "MiniIM listening on port 8091"
-              << std::endl;
+    // 2. 创建 epoll
+    int epfd = epoll_create1(EPOLL_CLOEXEC);
 
+    if (epfd == -1) {
+        perror("epoll_create1");
+        close(server_fd);
+        return 1;
+    }
+
+    epoll_event ev{};
+    ev.events = EPOLLIN;
+    ev.data.fd = server_fd;
+
+    if (epoll_ctl(epfd, EPOLL_CTL_ADD,
+                  server_fd, &ev) == -1) {
+        perror("epoll_ctl");
+        close(epfd);
+        close(server_fd);
+        return 1;
+    }
+
+    // fd -> 客户端连接状态
+    std::unordered_map<int, Connection> clients;
+
+    // 统一清理客户端
+    auto disconnect = [&](int fd) {
+        epoll_ctl(epfd, EPOLL_CTL_DEL, fd, nullptr);
+        close(fd);
+        clients.erase(fd);
+
+        std::cout << "Client disconnected: "
+                  << fd << std::endl;
+    };
+
+    epoll_event events[MAX_EVENTS];
+
+    std::cout << "MiniIM Reactor listening on port "
+              << PORT << std::endl;
+
+    // 3. Reactor 事件循环
     while (true) {
-        int client_fd = accept(server_fd, nullptr, nullptr);
+        int count = epoll_wait(
+            epfd, events, MAX_EVENTS, -1
+        );
 
-        if (client_fd == -1) {
+        if (count < 0) {
             if (errno == EINTR) continue;
-            perror("accept");
+            perror("epoll_wait");
             break;
         }
 
-        std::cout << "Client connected: "
-                  << client_fd << std::endl;
+        for (int i = 0; i < count; ++i) {
+            int fd = events[i].data.fd;
+            uint32_t mask = events[i].events;
 
-        char buffer[4096];
+            // 4. 处理新连接
+            if (fd == server_fd) {
+                while (true) {
+                    int client_fd = accept4(
+                        server_fd, nullptr, nullptr,
+                        SOCK_NONBLOCK | SOCK_CLOEXEC
+                    );
 
-        while (true) {
-            ssize_t n = recv(client_fd, buffer,
-                             sizeof(buffer), 0);
+                    if (client_fd == -1) {
+                        if (errno == EINTR) continue;
 
-            if (n == 0) {
-                std::cout << "Client disconnected\n";
-                break;
+                        if (errno != EAGAIN &&
+                            errno != EWOULDBLOCK) {
+                            perror("accept4");
+                        }
+                        break;
+                    }
+
+                    epoll_event client_ev{};
+                    client_ev.events = EPOLLIN | EPOLLRDHUP;
+                    client_ev.data.fd = client_fd;
+
+                    if (epoll_ctl(epfd, EPOLL_CTL_ADD,
+                                  client_fd, &client_ev) == -1) {
+                        close(client_fd);
+                        continue;
+                    }
+
+                    clients.emplace(client_fd, Connection{});
+
+                    std::cout << "Client connected: "
+                              << client_fd << std::endl;
+                }
+
+                continue;
             }
 
-            if (n < 0) {
-                if (errno == EINTR) continue;
-                perror("recv");
-                break;
+            // 5. 处理已连接客户端
+            auto it = clients.find(fd);
+
+            if (it == clients.end())
+                continue;
+
+            Connection& conn = it->second;
+
+            if (mask & (EPOLLERR | EPOLLHUP)) {
+                disconnect(fd);
+                continue;
             }
 
-            std::cout << "Received: ";
-            std::cout.write(buffer, n);
-            std::cout << std::endl;
+            // 6. 处理可读事件
+            if (!conn.read_closed &&
+                (mask & (EPOLLIN | EPOLLRDHUP))) {
 
-            ssize_t total = 0;
+                char buffer[4096];
+                ssize_t n = recv(
+                    fd, buffer, sizeof(buffer), 0
+                );
 
-            while (total < n) {
+                if (n > 0) {
+                    std::cout << "Received from "
+                              << fd << ": ";
+                    std::cout.write(buffer, n);
+                    std::cout << std::endl;
+
+                    conn.write_buffer.append(buffer, n);
+
+                    // 限制慢客户端占用的内存
+                    if (conn.write_buffer.size() > MAX_PENDING) {
+                        disconnect(fd);
+                        continue;
+                    }
+
+                } else if (n == 0) {
+                    conn.read_closed = true;
+
+                } else if (errno != EAGAIN &&
+                           errno != EWOULDBLOCK &&
+                           errno != EINTR) {
+                    disconnect(fd);
+                    continue;
+                }
+            }
+
+            // 7. 尝试发送缓冲区中的数据
+            if (!conn.write_buffer.empty()) {
                 ssize_t sent = send(
-                    client_fd,
-                    buffer + total,
-                    n - total,
+                    fd,
+                    conn.write_buffer.data(),
+                    conn.write_buffer.size(),
                     MSG_NOSIGNAL
                 );
 
-                if (sent < 0 && errno == EINTR)
+                if (sent > 0) {
+                    conn.write_buffer.erase(0, sent);
+
+                } else if (sent == 0 ||
+                           (errno != EAGAIN &&
+                            errno != EWOULDBLOCK &&
+                            errno != EINTR)) {
+                    disconnect(fd);
                     continue;
-
-                if (sent <= 0)
-                    break;
-
-                total += sent;
+                }
             }
 
-            if (total != n)
-                break;
-        }
+            // 客户端已结束发送且响应全部发出
+            if (conn.read_closed &&
+                conn.write_buffer.empty()) {
+                disconnect(fd);
+                continue;
+            }
 
-        close(client_fd);
+            // 8. 动态调整监听事件
+            epoll_event next_ev{};
+            next_ev.data.fd = fd;
+
+            if (!conn.read_closed)
+                next_ev.events |= EPOLLIN | EPOLLRDHUP;
+
+            if (!conn.write_buffer.empty())
+                next_ev.events |= EPOLLOUT;
+
+            if (epoll_ctl(epfd, EPOLL_CTL_MOD,
+                          fd, &next_ev) == -1) {
+                disconnect(fd);
+            }
+        }
     }
 
+    for (auto& item : clients) {
+        close(item.first);
+    }
+
+    close(epfd);
     close(server_fd);
     return 0;
 }
