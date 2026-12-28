@@ -1,3 +1,4 @@
+#include "chat.hpp"
 #include "protocol.hpp"
 #include <iostream>
 #include <cstdio>
@@ -82,17 +83,19 @@ int main() {
 
     // fd -> 客户端连接状态
     std::unordered_map<int, Connection> clients;
+    ChatRouter router;
 
     // 统一清理客户端
     auto disconnect = [&](int fd) {
-        epoll_ctl(epfd, EPOLL_CTL_DEL, fd, nullptr);
-        close(fd);
-        clients.erase(fd);
+    router.remove(fd);
 
-        std::cout << "Client disconnected: "
-                  << fd << std::endl;
-    };
+    epoll_ctl(epfd, EPOLL_CTL_DEL, fd, nullptr);
+    close(fd);
+    clients.erase(fd);
 
+    std::cout << "Client disconnected: "
+              << fd << std::endl;
+};
     epoll_event events[MAX_EVENTS];
 
     std::cout << "MiniIM Reactor listening on port "
@@ -200,15 +203,51 @@ if (!conn.read_closed &&
                       << fd << ": "
                       << body << std::endl;
 
-            std::string response = Protocol::encode(body);
+           auto delivery = router.handle(fd, body);
 
-            if (response.size() >
-                MAX_PENDING - conn.write_buffer.size()) {
-                invalid = true;
-                break;
-            }
+if (delivery.message.size() > Protocol::MAX_BODY_SIZE) {
+    delivery = {fd, "ERROR Message too long"};
+}
 
-            conn.write_buffer.append(response);
+auto target = clients.find(delivery.target_fd);
+
+if (target == clients.end()) {
+    continue;
+}
+
+std::string packet = Protocol::encode(delivery.message);
+
+auto& target_conn = target->second;
+
+if (packet.size() >
+    MAX_PENDING - target_conn.write_buffer.size()) {
+
+    if (delivery.target_fd == fd) {
+        invalid = true;
+        break;
+    }
+
+    disconnect(delivery.target_fd);
+    continue;
+}
+
+target_conn.write_buffer.append(packet);
+
+// 通知 epoll：目标客户端有数据需要发送
+if (delivery.target_fd != fd) {
+    epoll_event out_ev{};
+    out_ev.data.fd = delivery.target_fd;
+    out_ev.events = EPOLLOUT;
+
+    if (!target_conn.read_closed) {
+        out_ev.events |= EPOLLIN | EPOLLRDHUP;
+    }
+
+    if (epoll_ctl(epfd, EPOLL_CTL_MOD,
+                  delivery.target_fd, &out_ev) == -1) {
+        disconnect(delivery.target_fd);
+    }
+}
         }
 
         if (invalid) {
