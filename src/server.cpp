@@ -1,3 +1,4 @@
+#include "protocol.hpp"
 #include <iostream>
 #include <cstdio>
 #include <cerrno>
@@ -14,6 +15,7 @@ constexpr size_t MAX_PENDING = 65536;
 
 // 保存每个客户端的连接状态
 struct Connection {
+    std::string read_buffer;
     std::string write_buffer;
     bool read_closed = false;
 };
@@ -163,38 +165,67 @@ int main() {
             }
 
             // 6. 处理可读事件
-            if (!conn.read_closed &&
-                (mask & (EPOLLIN | EPOLLRDHUP))) {
+            // 6. 处理可读事件
+if (!conn.read_closed &&
+    (mask & (EPOLLIN | EPOLLRDHUP))) {
 
-                char buffer[4096];
-                ssize_t n = recv(
-                    fd, buffer, sizeof(buffer), 0
-                );
+    char buffer[4096];
 
-                if (n > 0) {
-                    std::cout << "Received from "
-                              << fd << ": ";
-                    std::cout.write(buffer, n);
-                    std::cout << std::endl;
+    ssize_t n = recv(
+        fd, buffer, sizeof(buffer), 0
+    );
 
-                    conn.write_buffer.append(buffer, n);
+    if (n > 0) {
+        conn.read_buffer.append(buffer, n);
 
-                    // 限制慢客户端占用的内存
-                    if (conn.write_buffer.size() > MAX_PENDING) {
-                        disconnect(fd);
-                        continue;
-                    }
+        bool invalid = false;
 
-                } else if (n == 0) {
-                    conn.read_closed = true;
+        while (true) {
+            std::string body;
 
-                } else if (errno != EAGAIN &&
-                           errno != EWOULDBLOCK &&
-                           errno != EINTR) {
-                    disconnect(fd);
-                    continue;
-                }
+            auto result = Protocol::decode(
+                conn.read_buffer, body
+            );
+
+            if (result == Protocol::ParseResult::Incomplete) {
+                break;
             }
+
+            if (result == Protocol::ParseResult::Invalid) {
+                invalid = true;
+                break;
+            }
+
+            std::cout << "Message from "
+                      << fd << ": "
+                      << body << std::endl;
+
+            std::string response = Protocol::encode(body);
+
+            if (response.size() >
+                MAX_PENDING - conn.write_buffer.size()) {
+                invalid = true;
+                break;
+            }
+
+            conn.write_buffer.append(response);
+        }
+
+        if (invalid) {
+            disconnect(fd);
+            continue;
+        }
+
+    } else if (n == 0) {
+        conn.read_closed = true;
+
+    } else if (errno != EAGAIN &&
+               errno != EWOULDBLOCK &&
+               errno != EINTR) {
+        disconnect(fd);
+        continue;
+    }
+}
 
             // 7. 尝试发送缓冲区中的数据
             if (!conn.write_buffer.empty()) {
