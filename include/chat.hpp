@@ -2,17 +2,29 @@
 
 #include <string>
 #include <unordered_map>
+#include "auth.hpp"
 
 class ChatRouter {
 private:
-    // 用户名 -> 文件描述符
-    std::unordered_map<std::string, int> online_users;
+    AuthService& auth;
 
-    // 文件描述符 -> 用户名
+    std::unordered_map<std::string, int> online_users;
     std::unordered_map<int, std::string> sessions;
 
+    bool valid_username(const std::string& username) {
+        return !username.empty() &&
+               username.size() <= 24 &&
+               username.find_first_not_of(
+                   "abcdefghijklmnopqrstuvwxyz"
+                   "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                   "0123456789_"
+               ) == std::string::npos;
+    }
+
 public:
-    // 一条需要转发的消息
+    explicit ChatRouter(AuthService& service)
+        : auth(service) {}
+
     struct Delivery {
         int target_fd;
         std::string message;
@@ -20,36 +32,74 @@ public:
 
     Delivery handle(int fd, const std::string& body) {
 
-        // 处理身份绑定
-        if (body.rfind("LOGIN ", 0) == 0) {
-            std::string username = body.substr(6);
+        bool is_register =
+            body.rfind("REGISTER ", 0) == 0;
 
-            if (username.empty() ||
-                username.size() > 24 ||
-                username.find_first_not_of(
-                    "abcdefghijklmnopqrstuvwxyz"
-                    "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                    "0123456789_"
-                ) != std::string::npos) {
+        bool is_login =
+            body.rfind("LOGIN ", 0) == 0;
 
+        // 注册与登录
+        if (is_register || is_login) {
+
+            size_t start = is_register ? 9 : 6;
+            size_t pos = body.find(' ', start);
+
+            if (pos == std::string::npos) {
+                return {fd, "ERROR Invalid command"};
+            }
+
+            std::string username =
+                body.substr(start, pos - start);
+
+            std::string password = body.substr(pos + 1);
+
+            if (!valid_username(username)) {
                 return {fd, "ERROR Invalid username"};
+            }
+
+            if (password.size() < 8 ||
+                password.size() > 128) {
+                return {fd, "ERROR Invalid password length"};
             }
 
             if (sessions.count(fd)) {
                 return {fd, "ERROR Already logged in"};
             }
 
-            if (online_users.count(username)) {
-                return {fd, "ERROR Username already online"};
+            try {
+
+                // 注册账号
+                if (is_register) {
+
+                    if (!auth.register_user(
+                            username, password)) {
+                        return {fd, "ERROR Username exists"};
+                    }
+
+                    return {fd, "OK REGISTER"};
+                }
+
+                // 验证密码
+                if (!auth.login(username, password)) {
+                    return {fd, "ERROR Invalid credentials"};
+                }
+
+                if (online_users.count(username)) {
+                    return {fd, "ERROR Username already online"};
+                }
+
+                // 登录成功，建立会话
+                online_users[username] = fd;
+                sessions[fd] = username;
+
+                return {fd, "OK LOGIN"};
+
+            } catch (const std::exception&) {
+                return {fd, "ERROR Authentication unavailable"};
             }
-
-            online_users[username] = fd;
-            sessions[fd] = username;
-
-            return {fd, "OK LOGIN"};
         }
 
-        // 处理私聊命令
+        // 私聊
         if (body.rfind("SEND ", 0) == 0) {
 
             auto sender = sessions.find(fd);
@@ -83,7 +133,6 @@ public:
         return {fd, "ERROR Unknown command"};
     }
 
-    // 客户端断开时清理在线状态
     void remove(int fd) {
         auto it = sessions.find(fd);
 

@@ -1,3 +1,4 @@
+#include <memory>
 #include "chat.hpp"
 #include "protocol.hpp"
 #include <iostream>
@@ -22,6 +23,20 @@ struct Connection {
 };
 
 int main() {
+    // 初始化数据库和认证服务
+    std::unique_ptr<Database> database;
+
+try {
+    database = std::make_unique<Database>();
+    std::cout << "Database connected successfully\n";
+
+} catch (const std::exception& e) {
+    std::cerr << "Database initialization failed: "
+              << e.what() << std::endl;
+    return 1;
+}
+
+AuthService auth(*database);
     // 1. 创建非阻塞监听套接字
     int server_fd = socket(
         AF_INET,
@@ -83,7 +98,7 @@ int main() {
 
     // fd -> 客户端连接状态
     std::unordered_map<int, Connection> clients;
-    ChatRouter router;
+    ChatRouter router(auth);
 
     // 统一清理客户端
     auto disconnect = [&](int fd) {
@@ -199,9 +214,9 @@ if (!conn.read_closed &&
                 break;
             }
 
-            std::cout << "Message from "
-                      << fd << ": "
-                      << body << std::endl;
+            std::cout << "Packet received from fd: "
+          << fd << ", bytes: "
+          << body.size() << std::endl;
 
            auto delivery = router.handle(fd, body);
 

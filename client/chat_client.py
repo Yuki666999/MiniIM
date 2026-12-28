@@ -2,6 +2,7 @@ import socket
 import struct
 import threading
 import sys
+import getpass
 
 
 def encode(text):
@@ -58,7 +59,24 @@ def main():
     ) as sock:
 
         # 登录
-        sock.sendall(encode("LOGIN " + username))
+        register = input("Register new user? [y/N]: ")
+
+        password = getpass.getpass("Password: ")
+
+        if register.lower() == "y":
+            sock.sendall(
+            encode(f"REGISTER {username} {password}")
+            )
+
+            result = receive(sock)
+            print(result)
+
+            if result != "OK REGISTER":
+                return
+
+            sock.sendall(
+                encode(f"LOGIN {username} {password}")
+            )
 
         result = receive(sock)
         print(result)
