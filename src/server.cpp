@@ -37,6 +37,7 @@ try {
 }
 
 AuthService auth(*database);
+MessageStore message_store(*database);
     // 1. 创建非阻塞监听套接字
     int server_fd = socket(
         AF_INET,
@@ -98,7 +99,7 @@ AuthService auth(*database);
 
     // fd -> 客户端连接状态
     std::unordered_map<int, Connection> clients;
-    ChatRouter router(auth);
+    ChatRouter router(auth, message_store);
 
     // 统一清理客户端
     auto disconnect = [&](int fd) {

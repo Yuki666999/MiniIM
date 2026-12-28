@@ -1,5 +1,5 @@
 #pragma once
-
+#include "message_store.hpp"
 #include <string>
 #include <unordered_map>
 #include "auth.hpp"
@@ -7,6 +7,7 @@
 class ChatRouter {
 private:
     AuthService& auth;
+    MessageStore& message_store;
 
     std::unordered_map<std::string, int> online_users;
     std::unordered_map<int, std::string> sessions;
@@ -22,8 +23,8 @@ private:
     }
 
 public:
-    explicit ChatRouter(AuthService& service)
-        : auth(service) {}
+    ChatRouter(AuthService& service, MessageStore& store)
+    : auth(service), message_store(store) {}
 
     struct Delivery {
         int target_fd;
@@ -100,35 +101,67 @@ public:
         }
 
         // 私聊
-        if (body.rfind("SEND ", 0) == 0) {
+        // 私聊
+if (body.rfind("SEND ", 0) == 0) {
 
-            auto sender = sessions.find(fd);
+    auto sender = sessions.find(fd);
 
-            if (sender == sessions.end()) {
-                return {fd, "ERROR Please login first"};
-            }
+    if (sender == sessions.end()) {
+        return {fd, "ERROR Please login first"};
+    }
 
-            size_t pos = body.find(' ', 5);
+    size_t pos = body.find(' ', 5);
 
-            if (pos == std::string::npos ||
-                pos == 5 || pos + 1 == body.size()) {
-                return {fd, "ERROR Invalid SEND format"};
-            }
+    if (pos == std::string::npos ||
+        pos == 5 || pos + 1 == body.size()) {
+        return {fd, "ERROR Invalid SEND format"};
+    }
 
-            std::string target = body.substr(5, pos - 5);
-            std::string message = body.substr(pos + 1);
+    std::string target = body.substr(5, pos - 5);
+    std::string message = body.substr(pos + 1);
 
-            auto receiver = online_users.find(target);
+    if (!valid_username(target) || message.size() > 8192) {
+        return {fd, "ERROR Invalid message"};
+    }
 
-            if (receiver == online_users.end()) {
-                return {fd, "ERROR User offline"};
-            }
+    try {
+        // 1. 先将消息写入数据库
+        auto id = message_store.save(
+            sender->second,
+            target,
+            message
+        );
 
+        if (!id.has_value()) {
+            return {fd, "ERROR User not found"};
+        }
+
+        std::string message_id =
+            std::to_string(id.value());
+
+        // 2. 检查接收者是否在线
+        auto receiver = online_users.find(target);
+
+        if (receiver == online_users.end()) {
+
+            // 离线时消息已经保存
             return {
-                receiver->second,
-                "MSG " + sender->second + " " + message
+                fd,
+                "OK STORED " + message_id
             };
         }
+
+        // 3. 在线时尝试立即转发
+        return {
+            receiver->second,
+            "MSG " + message_id + " " +
+            sender->second + " " + message
+        };
+
+    } catch (const std::exception&) {
+        return {fd, "ERROR Message storage unavailable"};
+    }
+}
 
         return {fd, "ERROR Unknown command"};
     }
