@@ -74,9 +74,9 @@ def main():
             if result != "OK REGISTER":
                 return
 
-            sock.sendall(
-                encode(f"LOGIN {username} {password}")
-            )
+        sock.sendall(
+            encode(f"LOGIN {username} {password}")
+        )
 
         result = receive(sock)
         print(result)

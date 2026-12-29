@@ -15,7 +15,7 @@ constexpr int PORT = 8091;
 constexpr int MAX_EVENTS = 1024;
 constexpr size_t MAX_PENDING = 65536;
 
-// ±£´æÃ¿¸ö¿Í»§¶ËµÄÁ¬½Ó×´Ì¬
+// ä¿å­˜æ¯ä¸ªå®¢æˆ·ç«¯çš„è¿æ¥çŠ¶æ€
 struct Connection {
     std::string read_buffer;
     std::string write_buffer;
@@ -23,7 +23,7 @@ struct Connection {
 };
 
 int main() {
-    // ³õÊ¼»¯Êı¾İ¿âºÍÈÏÖ¤·şÎñ
+    // åˆå§‹åŒ–æ•°æ®åº“å’Œè®¤è¯æœåŠ¡
     std::unique_ptr<Database> database;
 
 try {
@@ -38,7 +38,7 @@ try {
 
 AuthService auth(*database);
 MessageStore message_store(*database);
-    // 1. ´´½¨·Ç×èÈû¼àÌıÌ×½Ó×Ö
+    // 1. åˆ›å»ºéé˜»å¡ç›‘å¬å¥—æ¥å­—
     int server_fd = socket(
         AF_INET,
         SOCK_STREAM | SOCK_NONBLOCK,
@@ -76,7 +76,7 @@ MessageStore message_store(*database);
         return 1;
     }
 
-    // 2. ´´½¨ epoll
+    // 2. åˆ›å»º epoll
     int epfd = epoll_create1(EPOLL_CLOEXEC);
 
     if (epfd == -1) {
@@ -97,11 +97,24 @@ MessageStore message_store(*database);
         return 1;
     }
 
-    // fd -> ¿Í»§¶ËÁ¬½Ó×´Ì¬
+    // fd -> å®¢æˆ·ç«¯è¿æ¥çŠ¶æ€
     std::unordered_map<int, Connection> clients;
-    ChatRouter router(auth, message_store);
+    std::unique_ptr<RedisClient> redis;
 
-    // Í³Ò»ÇåÀí¿Í»§¶Ë
+    try {
+        redis = std::make_unique<RedisClient>();
+        std::cout << "Redis connected successfully\n";
+    } catch (const std::exception& e) {
+        std::cerr << "Redis init failed: "
+                  << e.what() << std::endl;
+        close(epfd);
+        close(server_fd);
+        return 1;
+    }
+
+    ChatRouter router(auth, message_store, *redis);
+
+    // ç»Ÿä¸€æ¸…ç†å®¢æˆ·ç«¯
     auto disconnect = [&](int fd) {
     router.remove(fd);
 
@@ -117,7 +130,7 @@ MessageStore message_store(*database);
     std::cout << "MiniIM Reactor listening on port "
               << PORT << std::endl;
 
-    // 3. Reactor ÊÂ¼şÑ­»·
+    // 3. Reactor äº‹ä»¶å¾ªç¯
     while (true) {
         int count = epoll_wait(
             epfd, events, MAX_EVENTS, -1
@@ -133,7 +146,7 @@ MessageStore message_store(*database);
             int fd = events[i].data.fd;
             uint32_t mask = events[i].events;
 
-            // 4. ´¦ÀíĞÂÁ¬½Ó
+            // 4. å¤„ç†æ–°è¿æ¥
             if (fd == server_fd) {
                 while (true) {
                     int client_fd = accept4(
@@ -170,7 +183,7 @@ MessageStore message_store(*database);
                 continue;
             }
 
-            // 5. ´¦ÀíÒÑÁ¬½Ó¿Í»§¶Ë
+            // 5. å¤„ç†å·²è¿æ¥å®¢æˆ·ç«¯
             auto it = clients.find(fd);
 
             if (it == clients.end())
@@ -183,8 +196,8 @@ MessageStore message_store(*database);
                 continue;
             }
 
-            // 6. ´¦Àí¿É¶ÁÊÂ¼ş
-            // 6. ´¦Àí¿É¶ÁÊÂ¼ş
+            // 6. å¤„ç†å¯è¯»äº‹ä»¶
+            // 6. å¤„ç†å¯è¯»äº‹ä»¶
 if (!conn.read_closed &&
     (mask & (EPOLLIN | EPOLLRDHUP))) {
 
@@ -249,7 +262,7 @@ if (packet.size() >
 
 target_conn.write_buffer.append(packet);
 
-// Í¨Öª epoll£ºÄ¿±ê¿Í»§¶ËÓĞÊı¾İĞèÒª·¢ËÍ
+// é€šçŸ¥ epollï¼šç›®æ ‡å®¢æˆ·ç«¯æœ‰æ•°æ®éœ€è¦å‘é€
 if (delivery.target_fd != fd) {
     epoll_event out_ev{};
     out_ev.data.fd = delivery.target_fd;
@@ -282,7 +295,7 @@ if (delivery.target_fd != fd) {
     }
 }
 
-            // 7. ³¢ÊÔ·¢ËÍ»º³åÇøÖĞµÄÊı¾İ
+            // 7. å°è¯•å‘é€ç¼“å†²åŒºä¸­çš„æ•°æ®
             if (!conn.write_buffer.empty()) {
                 ssize_t sent = send(
                     fd,
@@ -303,14 +316,14 @@ if (delivery.target_fd != fd) {
                 }
             }
 
-            // ¿Í»§¶ËÒÑ½áÊø·¢ËÍÇÒÏìÓ¦È«²¿·¢³ö
+            // å®¢æˆ·ç«¯å·²ç»“æŸå‘é€ä¸”å“åº”å…¨éƒ¨å‘å‡º
             if (conn.read_closed &&
                 conn.write_buffer.empty()) {
                 disconnect(fd);
                 continue;
             }
 
-            // 8. ¶¯Ì¬µ÷Õû¼àÌıÊÂ¼ş
+            // 8. åŠ¨æ€è°ƒæ•´ç›‘å¬äº‹ä»¶
             epoll_event next_ev{};
             next_ev.data.fd = fd;
 
