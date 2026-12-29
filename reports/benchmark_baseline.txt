@@ -1,0 +1,171 @@
+===== Round 1 =====
+Warmup completed
+
+------ MiniIM Benchmark ------
+Concurrency: 1
+Total requests: 1000
+Successful requests: 1000
+Failed requests: 0
+Success rate: 100.00%
+QPS: 796.76
+Average: 1.25 ms
+P50: 1.13 ms
+P95: 2.03 ms
+P99: 2.87 ms
+Maximum: 17.46 ms
+Warmup completed
+
+------ MiniIM Benchmark ------
+Concurrency: 4
+Total requests: 1000
+Successful requests: 1000
+Failed requests: 0
+Success rate: 100.00%
+QPS: 928.50
+Average: 3.81 ms
+P50: 2.94 ms
+P95: 7.42 ms
+P99: 13.67 ms
+Maximum: 44.37 ms
+Warmup completed
+
+------ MiniIM Benchmark ------
+Concurrency: 8
+Total requests: 1000
+Successful requests: 1000
+Failed requests: 0
+Success rate: 100.00%
+QPS: 960.51
+Average: 7.53 ms
+P50: 7.09 ms
+P95: 14.71 ms
+P99: 17.01 ms
+Maximum: 20.84 ms
+Warmup completed
+
+------ MiniIM Benchmark ------
+Concurrency: 16
+Total requests: 1000
+Successful requests: 1000
+Failed requests: 0
+Success rate: 100.00%
+QPS: 963.43
+Average: 15.61 ms
+P50: 14.81 ms
+P95: 28.79 ms
+P99: 34.96 ms
+Maximum: 50.58 ms
+===== Round 2 =====
+Warmup completed
+
+------ MiniIM Benchmark ------
+Concurrency: 1
+Total requests: 1000
+Successful requests: 1000
+Failed requests: 0
+Success rate: 100.00%
+QPS: 871.79
+Average: 1.14 ms
+P50: 1.02 ms
+P95: 1.85 ms
+P99: 2.37 ms
+Maximum: 3.72 ms
+Warmup completed
+
+------ MiniIM Benchmark ------
+Concurrency: 4
+Total requests: 1000
+Successful requests: 1000
+Failed requests: 0
+Success rate: 100.00%
+QPS: 1022.08
+Average: 3.41 ms
+P50: 2.78 ms
+P95: 6.44 ms
+P99: 7.90 ms
+Maximum: 9.18 ms
+Warmup completed
+
+------ MiniIM Benchmark ------
+Concurrency: 8
+Total requests: 1000
+Successful requests: 1000
+Failed requests: 0
+Success rate: 100.00%
+QPS: 929.47
+Average: 7.83 ms
+P50: 7.24 ms
+P95: 15.22 ms
+P99: 18.85 ms
+Maximum: 25.15 ms
+Warmup completed
+
+------ MiniIM Benchmark ------
+Concurrency: 16
+Total requests: 1000
+Successful requests: 1000
+Failed requests: 0
+Success rate: 100.00%
+QPS: 938.91
+Average: 16.08 ms
+P50: 15.49 ms
+P95: 28.60 ms
+P99: 35.01 ms
+Maximum: 42.56 ms
+===== Round 3 =====
+Warmup completed
+
+------ MiniIM Benchmark ------
+Concurrency: 1
+Total requests: 1000
+Successful requests: 1000
+Failed requests: 0
+Success rate: 100.00%
+QPS: 820.49
+Average: 1.21 ms
+P50: 1.06 ms
+P95: 1.95 ms
+P99: 2.95 ms
+Maximum: 10.38 ms
+Warmup completed
+
+------ MiniIM Benchmark ------
+Concurrency: 4
+Total requests: 1000
+Successful requests: 1000
+Failed requests: 0
+Success rate: 100.00%
+QPS: 1001.51
+Average: 3.50 ms
+P50: 2.89 ms
+P95: 6.81 ms
+P99: 8.32 ms
+Maximum: 9.98 ms
+Warmup completed
+
+------ MiniIM Benchmark ------
+Concurrency: 8
+Total requests: 1000
+Successful requests: 1000
+Failed requests: 0
+Success rate: 100.00%
+QPS: 936.77
+Average: 7.77 ms
+P50: 6.83 ms
+P95: 14.97 ms
+P99: 25.62 ms
+Maximum: 72.13 ms
+Warmup completed
+
+------ MiniIM Benchmark ------
+Concurrency: 16
+Total requests: 1000
+Successful requests: 1000
+Failed requests: 0
+Success rate: 100.00%
+QPS: 983.03
+Average: 15.27 ms
+P50: 14.78 ms
+P95: 27.54 ms
+P99: 33.43 ms
+Maximum: 42.44 ms

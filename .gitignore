@@ -21,3 +21,7 @@ __pycache__/
 # Environment variables
 .env
 .venv/
+
+/README.md~cd
+/Txzgx123
+/Txzgx123.pub

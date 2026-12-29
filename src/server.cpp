@@ -2,6 +2,7 @@
 #include "chat.hpp"
 #include "protocol.hpp"
 #include <iostream>
+#include <chrono>
 #include <cstdio>
 #include <cerrno>
 #include <string>
@@ -20,6 +21,8 @@ struct Connection {
     std::string read_buffer;
     std::string write_buffer;
     bool read_closed = false;
+    std::chrono::steady_clock::time_point last_activity =
+        std::chrono::steady_clock::now();
 };
 
 int main() {
@@ -132,8 +135,32 @@ MessageStore message_store(*database);
 
     // 3. Reactor 事件循环
     while (true) {
+        auto now = std::chrono::steady_clock::now();
+        static auto next_sweep = now;
+
+        if (now >= next_sweep) {
+            next_sweep = now + std::chrono::seconds(1);
+
+            for (auto it = clients.begin();
+                 it != clients.end();) {
+
+                if (now - it->second.last_activity >=
+                    std::chrono::seconds(45)) {
+
+                    int fd = it->first;
+                    ++it;
+
+                    std::cout << "Connection timeout: "
+                              << fd << std::endl;
+                    disconnect(fd);
+                } else {
+                    ++it;
+                }
+            }
+        }
+
         int count = epoll_wait(
-            epfd, events, MAX_EVENTS, -1
+            epfd, events, MAX_EVENTS, 1000
         );
 
         if (count < 0) {
@@ -231,6 +258,9 @@ if (!conn.read_closed &&
             std::cout << "Packet received from fd: "
           << fd << ", bytes: "
           << body.size() << std::endl;
+
+           conn.last_activity =
+               std::chrono::steady_clock::now();
 
            auto delivery = router.handle(fd, body);
 
