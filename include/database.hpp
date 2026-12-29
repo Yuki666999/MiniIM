@@ -18,7 +18,7 @@ public:
             throw std::runtime_error("mysql_init failed");
         }
 
-        // ´Ó»·¾³±äÁ¿»ñÈ¡Êı¾İ¿âÃÜÂë
+        // ä»ç¯å¢ƒå˜é‡è·å–æ•°æ®åº“å¯†ç 
         const char* password = std::getenv("MINIIM_DB_PASSWORD");
 
         if (!password) {
@@ -32,7 +32,7 @@ public:
         mysql_options(conn.get(),
                       MYSQL_OPT_CONNECT_TIMEOUT, &timeout);
 
-        // ½¨Á¢Êı¾İ¿âÁ¬½Ó
+        // å»ºç«‹æ•°æ®åº“è¿æ¥
         if (!mysql_real_connect(
                 conn.get(),
                 "localhost",
@@ -58,12 +58,12 @@ public:
         }
     }
 
-    // ½ûÖ¹¸´ÖÆÊı¾İ¿âÁ¬½Ó
+    // ç¦æ­¢å¤åˆ¶æ•°æ®åº“è¿æ¥
     Database(const Database&) = delete;
 
     Database& operator=(const Database&) = delete;
 
-    // ¼ì²éÊı¾İ¿âÁ¬½Ó×´Ì¬
+    // æ£€æŸ¥æ•°æ®åº“è¿æ¥çŠ¶æ€
     bool ping() {
         return mysql_ping(conn.get()) == 0;
     }
@@ -72,6 +72,6 @@ public:
         return conn.get();
     }
 
-    // unique_ptr ×Ô¶¯µ÷ÓÃ mysql_close
+    // unique_ptr è‡ªåŠ¨è°ƒç”¨ mysql_close
     ~Database() = default;
 };

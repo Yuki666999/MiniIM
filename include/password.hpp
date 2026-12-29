@@ -13,7 +13,7 @@ constexpr int SALT_SIZE = 16;
 constexpr int HASH_SIZE = 32;
 constexpr int ITERATIONS = 600000;
 
-// ¶ş½øÖÆÊı¾İ×ª»»ÎªÊ®Áù½øÖÆ×Ö·û´®
+// äºŒè¿›åˆ¶æ•°æ®è½¬æ¢ä¸ºåå…­è¿›åˆ¶å­—ç¬¦ä¸²
 inline std::string to_hex(
     const unsigned char* data, int size
 ) {
@@ -29,7 +29,7 @@ inline std::string to_hex(
     return result;
 }
 
-// Ê®Áù½øÖÆ×Ö·û×ª»»ÎªÊı×Ö
+// åå…­è¿›åˆ¶å­—ç¬¦è½¬æ¢ä¸ºæ•°å­—
 inline int hex_value(char c) {
     if (c >= '0' && c <= '9')
         return c - '0';
@@ -40,7 +40,7 @@ inline int hex_value(char c) {
     return -1;
 }
 
-// Ê®Áù½øÖÆ×Ö·û´®×ª»»Îª¶ş½øÖÆ
+// åå…­è¿›åˆ¶å­—ç¬¦ä¸²è½¬æ¢ä¸ºäºŒè¿›åˆ¶
 inline bool from_hex(
     const std::string& text,
     unsigned char* data,
@@ -64,7 +64,7 @@ inline bool from_hex(
     return true;
 }
 
-// ¼ÆËãÃÜÂë¹şÏ£
+// è®¡ç®—å¯†ç å“ˆå¸Œ
 inline void derive(
     const std::string& password,
     const unsigned char* salt,
@@ -85,7 +85,7 @@ inline void derive(
     }
 }
 
-// Éú³É°üº¬Ëæ»úÑÎµÄÃÜÂë¹şÏ£
+// ç”ŸæˆåŒ…å«éšæœºç›çš„å¯†ç å“ˆå¸Œ
 inline std::string hash(const std::string& password) {
 
     if (password.size() < 8 || password.size() > 128) {
@@ -106,7 +106,7 @@ inline std::string hash(const std::string& password) {
            to_hex(output, HASH_SIZE);
 }
 
-// ÑéÖ¤ÃÜÂë
+// éªŒè¯å¯†ç 
 inline bool verify(
     const std::string& password,
     const std::string& stored

@@ -41,7 +41,7 @@ public:
     explicit AuthService(Database& database)
         : db(database) {}
 
-    // ×¢²á
+    // æ³¨å†Œ
     bool register_user(
         const std::string& username,
         const std::string& password
@@ -78,7 +78,7 @@ public:
 
         if (mysql_stmt_execute(stmt.get()) != 0) {
 
-            // 1062: Î¨Ò»Ë÷Òı³åÍ»
+            // 1062: å”¯ä¸€ç´¢å¼•å†²çª
             if (mysql_stmt_errno(stmt.get()) == 1062)
                 return false;
 
@@ -90,7 +90,7 @@ public:
         return true;
     }
 
-    // ²éÑ¯ÓÃ»§ÃÜÂë¹şÏ£
+    // æŸ¥è¯¢ç”¨æˆ·å¯†ç å“ˆå¸Œ
     std::optional<std::string> find_hash(
         const std::string& username
     ) {
@@ -146,7 +146,7 @@ public:
         return std::string(buffer, length);
     }
 
-    // µÇÂ¼ÑéÖ¤
+    // ç™»å½•éªŒè¯
     bool login(
         const std::string& username,
         const std::string& password

@@ -234,52 +234,69 @@ if (!conn.read_closed &&
 
            auto delivery = router.handle(fd, body);
 
-if (delivery.message.size() > Protocol::MAX_BODY_SIZE) {
-    delivery = {fd, "ERROR Message too long"};
-}
+        auto enqueue_message = [&](int target_fd,
+                                   const std::string& message) {
 
-auto target = clients.find(delivery.target_fd);
+            auto target = clients.find(target_fd);
 
-if (target == clients.end()) {
-    continue;
-}
+            if (target == clients.end())
+                return false;
 
-std::string packet = Protocol::encode(delivery.message);
+            if (message.empty() ||
+                message.size() > Protocol::MAX_BODY_SIZE)
+                return false;
 
-auto& target_conn = target->second;
+            std::string packet = Protocol::encode(message);
+            auto& target_conn = target->second;
 
-if (packet.size() >
-    MAX_PENDING - target_conn.write_buffer.size()) {
+            if (packet.size() >
+                MAX_PENDING - target_conn.write_buffer.size()) {
 
-    if (delivery.target_fd == fd) {
-        invalid = true;
-        break;
-    }
+                if (target_fd != fd)
+                    disconnect(target_fd);
 
-    disconnect(delivery.target_fd);
-    continue;
-}
+                return false;
+            }
 
-target_conn.write_buffer.append(packet);
+            target_conn.write_buffer.append(packet);
 
-// 通知 epoll：目标客户端有数据需要发送
-if (delivery.target_fd != fd) {
-    epoll_event out_ev{};
-    out_ev.data.fd = delivery.target_fd;
-    out_ev.events = EPOLLOUT;
+            if (target_fd != fd) {
+                epoll_event out_ev{};
+                out_ev.data.fd = target_fd;
+                out_ev.events = EPOLLOUT;
 
-    if (!target_conn.read_closed) {
-        out_ev.events |= EPOLLIN | EPOLLRDHUP;
-    }
+                if (!target_conn.read_closed)
+                    out_ev.events |= EPOLLIN | EPOLLRDHUP;
 
-    if (epoll_ctl(epfd, EPOLL_CTL_MOD,
-                  delivery.target_fd, &out_ev) == -1) {
-        disconnect(delivery.target_fd);
-    }
-}
+                if (epoll_ctl(epfd, EPOLL_CTL_MOD,
+                              target_fd, &out_ev) == -1) {
+                    disconnect(target_fd);
+                    return false;
+                }
+            }
+
+            return true;
+        };
+
+        bool delivered = enqueue_message(
+            delivery.target_fd,
+            delivery.message
+        );
+
+        if (!delivered && delivery.target_fd == fd) {
+            invalid = true;
+            break;
         }
 
-        if (invalid) {
+        if (!delivery.sender_ack.empty()) {
+            if (!enqueue_message(fd, delivery.sender_ack)) {
+                invalid = true;
+                break;
+            }
+        }
+    }
+
+    if (invalid) {
             disconnect(fd);
             continue;
         }

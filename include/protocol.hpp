@@ -11,14 +11,14 @@ namespace Protocol {
 constexpr size_t HEADER_SIZE = 4;
 constexpr uint32_t MAX_BODY_SIZE = 16384;
 
-// ÏûÏ¢½âÎö½á¹û
+// æ¶ˆæ¯è§£æç»“æœ
 enum class ParseResult {
     Complete,
     Incomplete,
     Invalid
 };
 
-// ±àÂë£ºÏûÏ¢ÄÚÈİ -> ÍêÕûÊı¾İ°ü
+// ç¼–ç ï¼šæ¶ˆæ¯å†…å®¹ -> å®Œæ•´æ•°æ®åŒ…
 inline std::string encode(const std::string& body) {
     if (body.empty() || body.size() > MAX_BODY_SIZE) {
         throw std::invalid_argument("Invalid body size");
@@ -40,12 +40,12 @@ inline std::string encode(const std::string& body) {
     return packet;
 }
 
-// ½âÂë£º´Ó½ÓÊÕ»º³åÇøÌáÈ¡Ò»ÌõÍêÕûÏûÏ¢
+// è§£ç ï¼šä»æ¥æ”¶ç¼“å†²åŒºæå–ä¸€æ¡å®Œæ•´æ¶ˆæ¯
 inline ParseResult decode(
     std::string& buffer,
     std::string& body
 ) {
-    // °üÍ·»¹Ã»ÊÕÍêÕû
+    // åŒ…å¤´è¿˜æ²¡æ”¶å®Œæ•´
     if (buffer.size() < HEADER_SIZE) {
         return ParseResult::Incomplete;
     }
@@ -60,20 +60,20 @@ inline ParseResult decode(
 
     length = ntohl(length);
 
-    // ¼ì²éÏûÏ¢³¤¶ÈÊÇ·ñºÏ·¨
+    // æ£€æŸ¥æ¶ˆæ¯é•¿åº¦æ˜¯å¦åˆæ³•
     if (length == 0 || length > MAX_BODY_SIZE) {
         return ParseResult::Invalid;
     }
 
-    // °üÌå»¹Ã»ÊÕÍêÕû
+    // åŒ…ä½“è¿˜æ²¡æ”¶å®Œæ•´
     if (buffer.size() < HEADER_SIZE + length) {
         return ParseResult::Incomplete;
     }
 
-    // È¡³ö°üÌå
+    // å–å‡ºåŒ…ä½“
     body = buffer.substr(HEADER_SIZE, length);
 
-    // É¾³ıÒÑ¾­´¦ÀíµÄÍêÕûÊı¾İ°ü
+    // åˆ é™¤å·²ç»å¤„ç†çš„å®Œæ•´æ•°æ®åŒ…
     buffer.erase(0, HEADER_SIZE + length);
 
     return ParseResult::Complete;
